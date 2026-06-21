@@ -1,0 +1,20 @@
+id: H000051
+slug: paired-associate-learning-task
+title: Paired-Associate Learning Task
+acquisition: behavior
+variant: html
+cognitive_domain:
+  - memory
+  - learning
+maturity: draft
+version:
+  release_tag: v0.1.0-dev
+contracts:
+  taps: v0.2.0
+evidence:
+  - references/alignment-matrix.md
+  - references/validation-checklist.md
+maintainer: []
+runtime:
+  profile: web
+short_description: Browser companion for paired-associate learning, preserving study relation judgments, four-choice associative recognition, practice feedback, and list summaries.
