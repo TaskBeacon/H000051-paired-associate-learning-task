@@ -354,9 +354,8 @@ triggers:
     good_bye_onset: 61
 
   driver:
-    type: serial_url
-    url: loop://
-    baudrate: 115200
+    type: mock
+    print_codes: true
 
   timing:
     post_delay_ms: 1
