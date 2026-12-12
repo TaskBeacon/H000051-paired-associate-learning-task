@@ -1,3 +1,5 @@
+import { PythonRandom } from "psyflow-web";
+
 export type PairTrialSpec = {
   pair_id: string;
   cue_word: string;
@@ -37,27 +39,11 @@ const UNRELATED_PAIR_BANK: Array<[string, string]> = [
   ["shadow", "pebble"], ["rocket", "compass"], ["shirt", "lemon"], ["feather", "marble"], ["lantern", "gallon"]
 ];
 
-function rng(seed: number): () => number {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(value ^ (value >>> 15), 1 | value);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function rng(seed: number, block: number, salt: number): PythonRandom {
+  return new PythonRandom((seed * 1000003 + (block+1)*1009 + salt*97) >>> 0);
 }
 
-function shuffle<T>(items: T[], seed: number): T[] {
-  const random = rng(seed);
-  const out = [...items];
-  for (let idx = out.length - 1; idx > 0; idx -= 1) {
-    const swap = Math.floor(random() * (idx + 1));
-    [out[idx], out[swap]] = [out[swap], out[idx]];
-  }
-  return out;
-}
-
-function noLongRuns(items: PairTrialSpec[], seed: number): PairTrialSpec[] {
+function noLongRuns(items: PairTrialSpec[], random: PythonRandom): PairTrialSpec[] {
   const ok = (candidate: PairTrialSpec[]) => {
     let run = 1;
     for (let idx = 1; idx < candidate.length; idx += 1) {
@@ -71,11 +57,11 @@ function noLongRuns(items: PairTrialSpec[], seed: number): PairTrialSpec[] {
     return true;
   };
   let candidate = [...items];
-  for (let attempt = 0; attempt < 128; attempt += 1) {
-    candidate = shuffle(candidate, seed + attempt * 17);
+  for (let attempt = 0; attempt < 512; attempt += 1) {
+    candidate = random.shuffle(candidate);
     if (ok(candidate)) return candidate;
   }
-  return candidate;
+  throw new Error("Could not balance the relation order");
 }
 
 function makePair(options: {
@@ -109,14 +95,14 @@ function blockPairs(blockKind: "practice" | "scored", blockIdx: number, pairCoun
   const blockId = blockKind === "practice" ? "practice" : `block_${blockIdx}`;
   const pairs = [
     ...related.map(([cue, associate], idx) => makePair({ blockKind, blockIdx, blockId, pairIndex: idx + 1, cue, associate, relation: "related" as const })),
-    ...unrelated.map(([cue, associate], idx) => makePair({ blockKind, blockIdx, blockId, pairIndex: half + idx + 1, cue, associate, relation: "unrelated" as const }))
+    ...unrelated.map(([cue, associate], idx) => makePair({ blockKind, blockIdx, blockId, pairIndex: idx + 1, cue, associate, relation: "unrelated" as const }))
   ];
-  return noLongRuns(pairs as PairTrialSpec[], seed + blockIdx * 1009) as Array<Omit<PairTrialSpec, "trial_phase" | "trial_index_in_block" | "stimulus_summary" | "test_options" | "correct_key">>;
+  return noLongRuns(pairs as PairTrialSpec[], rng(seed,blockIdx,blockIdx===0 ? 21 : 31)) as Array<Omit<PairTrialSpec, "trial_phase" | "trial_index_in_block" | "stimulus_summary" | "test_options" | "correct_key">>;
 }
 
-function testOptions(pairs: Array<{ associate_word: string }>, pair: { associate_word: string }, seed: number): string[] {
-  const lures = shuffle(pairs.map((item) => item.associate_word).filter((word) => word !== pair.associate_word), seed);
-  return shuffle([pair.associate_word, ...lures.slice(0, 3)], seed + 991);
+function testOptions(pairs: Array<{ associate_word: string }>, pair: { associate_word: string }, random: PythonRandom): string[] {
+  const lures = random.shuffle(pairs.map((item) => item.associate_word).filter((word) => word !== pair.associate_word));
+  return random.shuffle([pair.associate_word, ...lures.slice(0, 3)]);
 }
 
 export function buildSessionPlan(settings: Record<string, unknown>): PairBlockPlan[] {
@@ -124,6 +110,8 @@ export function buildSessionPlan(settings: Record<string, unknown>): PairBlockPl
   const pairCount = Math.max(2, Number(settings.pairs_per_block ?? 10));
   const practicePairs = Math.max(2, Number(settings.practice_pairs ?? pairCount));
   const scoredPairs = Math.max(2, Number(settings.scored_pairs_per_block ?? pairCount));
+  if (practicePairs !== scoredPairs || practicePairs < 4 || practicePairs % 2 || practicePairs > 10 ||
+      Number(settings.total_trials ?? 6*practicePairs) !== 6*practicePairs) throw new Error("Invalid pair counts");
   const blocks: PairBlockPlan[] = [];
 
   for (const [blockKind, blockIdx, count] of [["practice", 0, practicePairs], ["scored", 1, scoredPairs], ["scored", 2, scoredPairs]] as const) {
@@ -137,8 +125,8 @@ export function buildSessionPlan(settings: Record<string, unknown>): PairBlockPl
       test_options: [],
       correct_key: pair.study_correct_key
     }));
-    const testTrials: PairTrialSpec[] = pairs.map((pair, idx) => {
-      const options = testOptions(pairs, pair, seed + blockIdx * 1009 + idx * 97);
+    const testTrials: PairTrialSpec[] = rng(seed, blockIdx, 71).shuffle([...pairs]).map((pair, idx) => {
+      const options = testOptions(pairs, pair, rng(seed,blockIdx,92 + idx));
       return {
         ...pair,
         trial_phase: "test",
@@ -167,20 +155,21 @@ function boolValue(value: unknown): boolean {
 function phaseSummary(rows: Array<Record<string, unknown>>, phase: string) {
   const items = rows.filter((row) => String(row.trial_phase) === phase);
   const correct = items.filter((row) => boolValue(row.response_correct));
-  const rts = correct.map((row) => Number(row.response_rt)).filter(Number.isFinite);
+  const rts = correct.filter(row => row.response_rt != null).map((row) => Number(row.response_rt)).filter(Number.isFinite);
   return {
     n: items.length,
     responded: items.filter((row) => boolValue(row.responded)).length,
     correct: correct.length,
     accuracy: items.length > 0 ? correct.length / items.length : 0,
-    mean_rt_ms: rts.length > 0 ? (rts.reduce((sum, value) => sum + value, 0) / rts.length) * 1000 : 0
+    mean_rt_ms: rts.length > 0 ? (rts.reduce((sum, value) => sum + value, 0) / rts.length) * 1000 : null
   };
 }
 
-export function summarizeTrials(rows: Array<Record<string, unknown>>): Record<string, number> {
+export function summarizeTrials(rows: Array<Record<string, unknown>>): Record<string, number | string | null> {
   const study = phaseSummary(rows, "study");
   const test = phaseSummary(rows, "test");
   return {
+    test_rt_label: test.mean_rt_ms == null ? "N/A" : Math.round(test.mean_rt_ms) + " ms",
     n_trials: rows.length,
     study_n: study.n,
     test_n: test.n,

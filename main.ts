@@ -20,6 +20,7 @@ function waitTrial(stimBank: StimBank, id: string, stimName: string, vars: Recor
   const unit = trial.unit(stimName).addStim(Object.keys(vars).length > 0 ? stimBank.get_and_format(stimName, vars) : stimBank.get(stimName));
   set_trial_context(unit, { trial_id: trial.trial_id, phase: id, deadline_s: null, valid_keys: ["space"], block_id: blockId, condition_id: id, task_factors: { phase: id, ...vars }, stim_id: stimName });
   unit.waitAndContinue({ keys: ["space"] });
+  trial.excludeFromReduced();
   return trial.build();
 }
 
@@ -31,14 +32,16 @@ function summaryTrial(stimBank: StimBank, block: PairBlockPlan, stimName: string
   });
   set_trial_context(unit, { trial_id: trial.trial_id, phase: stimName, deadline_s: null, valid_keys: ["space"], block_id: block.block_id, condition_id: stimName, task_factors: { phase: stimName, ...vars }, stim_id: stimName });
   unit.waitAndContinue({ keys: ["space"] });
+  trial.excludeFromReduced();
   return trial.build();
 }
 
 function goodbyeTrial(stimBank: StimBank): CompiledTrial {
   const trial = new TrialBuilder({ trial_id: "good_bye", block_id: "good_bye", trial_index: 9999, condition: "good_bye" });
-  const unit = trial.unit("good_bye").addStim((_, runtime) => stimBank.get_and_format("good_bye_text", summarizeTrials(runtime.getReducedRows())));
+  const unit = trial.unit("good_bye").addStim((_, runtime) => stimBank.get_and_format("good_bye_text", summarizeTrials(runtime.getReducedRows().filter(row => row.block_kind === "scored"))));
   set_trial_context(unit, { trial_id: trial.trial_id, phase: "good_bye", deadline_s: null, valid_keys: ["space"], block_id: "good_bye", condition_id: "good_bye", task_factors: { phase: "good_bye" }, stim_id: "good_bye_text" });
   unit.waitAndContinue({ keys: ["space"] });
+  trial.excludeFromReduced();
   return trial.build();
 }
 

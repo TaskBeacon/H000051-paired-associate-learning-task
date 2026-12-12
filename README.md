@@ -1,5 +1,10 @@
 # H000051 Paired-Associate Learning Task
 
+## Audit update, 2026-12-12
+
+The final summary excludes practice. Accuracy includes timeouts as errors. Correct RT is unavailable without correct responses. Recognition order uses a separate seeded shuffle (salt 71). The four response positions are numbered. Earlier schedules and combined summaries differ.
+
+
 Browser companion for the canonical `T000051-paired-associate-learning-task`.
 
 ## Contract

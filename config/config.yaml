@@ -165,7 +165,7 @@ stimuli:
 
   test_option_1:
     type: text
-    text: "{option_word}"
+    text: "1. {option_word}"
     font: Arial
     color: white
     height: 32
@@ -174,7 +174,7 @@ stimuli:
 
   test_option_2:
     type: text
-    text: "{option_word}"
+    text: "2. {option_word}"
     font: Arial
     color: white
     height: 32
@@ -183,7 +183,7 @@ stimuli:
 
   test_option_3:
     type: text
-    text: "{option_word}"
+    text: "3. {option_word}"
     font: Arial
     color: white
     height: 32
@@ -192,7 +192,7 @@ stimuli:
 
   test_option_4:
     type: text
-    text: "{option_word}"
+    text: "4. {option_word}"
     font: Arial
     color: white
     height: 32
@@ -281,7 +281,7 @@ stimuli:
 
       Study accuracy: {study_accuracy:.1%}
       Test accuracy: {test_accuracy:.1%}
-      Mean test RT: {mean_test_rt_ms:.0f} ms
+      Correct test RT: {test_rt_label}
       Timeouts: {timeout_count}
 
       Press SPACE to continue.
@@ -298,7 +298,7 @@ stimuli:
 
       Study accuracy: {study_accuracy:.1%}
       Test accuracy: {test_accuracy:.1%}
-      Mean test RT: {mean_test_rt_ms:.0f} ms
+      Correct test RT: {test_rt_label}
       Timeouts: {timeout_count}
 
       Press SPACE to continue.
@@ -311,11 +311,11 @@ stimuli:
   good_bye_text:
     type: text
     text: |
-      Task complete
+      Task complete (scored lists only)
 
       Study accuracy: {study_accuracy:.1%}
       Test accuracy: {test_accuracy:.1%}
-      Mean test RT: {mean_test_rt_ms:.0f} ms
+      Correct test RT: {test_rt_label}
       Timeouts: {timeout_count}
 
       Press SPACE to exit.

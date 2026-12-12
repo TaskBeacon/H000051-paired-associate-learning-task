@@ -35,6 +35,10 @@ export function runTrial(trial: TrialBuilder, spec: PairTrialSpec, options: RunT
   const fixationLabel = spec.trial_phase === "study" ? "study_fixation" : "test_fixation";
   const responseLabel = spec.trial_phase === "study" ? "study_pair" : "test_choice";
 
+  const tr = settings.triggers as Record<string, number>;
+  trial.setTrialState("subject_id",settings.subject_id);
+  trial.setTrialState("run_mode",settings.preview_mode==="demo" ? "demo" : "human");
+  trial.setTrialState("overall_seed",settings.overall_seed);
   trial.setTrialState("block_id", spec.block_id);
   trial.setTrialState("block_idx", spec.block_idx);
   trial.setTrialState("block_kind", spec.block_kind);
@@ -61,7 +65,7 @@ export function runTrial(trial: TrialBuilder, spec: PairTrialSpec, options: RunT
     task_factors: { stage: fixationLabel, block_kind: spec.block_kind, pair_relation: spec.pair_relation, practice: spec.practice, pair_id: spec.pair_id },
     stim_id: "fixation"
   });
-  fixation.show({ duration: fixationDuration });
+  fixation.show({ duration: fixationDuration, onset_trigger: tr[fixationLabel+"_onset"] }).to_dict();
 
   const response = trial.unit(responseLabel);
   if (spec.trial_phase === "study") {
@@ -87,7 +91,15 @@ export function runTrial(trial: TrialBuilder, spec: PairTrialSpec, options: RunT
     task_factors: { stage: responseLabel, block_kind: spec.block_kind, pair_relation: spec.pair_relation, practice: spec.practice, pair_id: spec.pair_id, cue_word: spec.cue_word, associate_word: spec.associate_word, correct_key: spec.correct_key },
     stim_id: responseLabel
   });
-  response.captureResponse({ keys, correct_keys: [spec.correct_key], duration: deadline, terminate_on_response: true });
+  const timeout = tr[spec.trial_phase === "study" ? "study_timeout" : "response_timeout"];
+  response.captureResponse({
+    keys, correct_keys: [spec.correct_key], duration: deadline, terminate_on_response: true,
+    onset_trigger: tr[spec.trial_phase+"_onset"],
+    response_trigger: Object.fromEntries(keys.map(k=>[k,tr["response_"+k]])), timeout_trigger: timeout
+  }).set_state({
+    response_trigger: (s: import("psyflow-web").TrialSnapshot) => tr["response_"+s.units[responseLabel].response] ?? null,
+    timeout_trigger: (s: import("psyflow-web").TrialSnapshot) => s.units[responseLabel].timeout_triggered ? timeout : null
+  }).to_dict();
 
   if (spec.practice) {
     const feedback = trial.unit(`practice_${spec.trial_phase}_feedback`).addStim((snapshot) => {
@@ -107,7 +119,7 @@ export function runTrial(trial: TrialBuilder, spec: PairTrialSpec, options: RunT
       task_factors: { stage: `practice_${spec.trial_phase}_feedback`, pair_relation: spec.pair_relation, practice: true, pair_id: spec.pair_id },
       stim_id: `practice_${spec.trial_phase}_feedback`
     });
-    feedback.show({ duration: feedbackDuration });
+    feedback.show({ duration: feedbackDuration, onset_trigger: tr["practice_"+spec.trial_phase+"_feedback_onset"] }).to_dict();
   }
 
   const itiUnit = trial.unit(`${spec.trial_phase}_iti`).addStim(options.stimBank.get("fixation"));
@@ -121,13 +133,13 @@ export function runTrial(trial: TrialBuilder, spec: PairTrialSpec, options: RunT
     task_factors: { stage: `${spec.trial_phase}_iti`, block_kind: spec.block_kind, pair_relation: spec.pair_relation, practice: spec.practice, pair_id: spec.pair_id },
     stim_id: "fixation"
   });
-  itiUnit.show({ duration: iti });
+  itiUnit.show({ duration: iti, onset_trigger: tr[spec.trial_phase+"_iti_onset"] }).to_dict();
 
   trial.finalize((snapshot, _runtime, helpers) => {
     const responseState = snapshot.units[responseLabel] ?? {};
     const responseKey = String(responseState.response ?? "").toLowerCase();
     const responded = keys.includes(responseKey);
-    const responseRt = typeof responseState.rt === "number" && Number.isFinite(responseState.rt) ? responseState.rt : null;
+    const responseRt = responded && typeof responseState.rt === "number" && Number.isFinite(responseState.rt) ? responseState.rt : null;
     const responseCorrect = responded && responseKey === spec.correct_key;
     helpers.setTrialState("responded", responded);
     helpers.setTrialState("response_key", responded ? responseKey : "");
